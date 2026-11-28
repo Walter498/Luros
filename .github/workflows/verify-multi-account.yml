@@ -74,11 +74,16 @@ jobs:
             exit 1
           fi
           if ! swift test --package-path Packages/LurosAgent 2>&1 | tee agent-test.log; then
-            msg="$(grep -E '\.swift:[0-9]+:[0-9]+: error:|Expectation failed|recorded an issue' agent-test.log | head -30 | tr '\n' ' ')"
-            if [[ -z "$msg" ]]; then
-              msg="$(tail -n 40 agent-test.log | tr '\n' ' ')"
-            fi
-            echo "::error title=LurosAgent tests::$msg"
+            {
+              echo "### Swift errors"
+              echo '```'
+              grep -E 'error:|Expectation failed|recorded an issue' agent-test.log | grep -v 'SwiftCompile normal' | head -50 || true
+              echo '```'
+              echo "### Log tail"
+              echo '```'
+              tail -n 60 agent-test.log || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
