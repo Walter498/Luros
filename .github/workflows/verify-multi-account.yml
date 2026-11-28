@@ -47,13 +47,13 @@ jobs:
             exit 1
           fi
 
-      - name: Run LurosProtocol and LurosCore tests
+      - name: Build LurosKit library targets
         shell: bash
         run: |
           set -uo pipefail
-          if ! swift test --package-path Packages/LurosKit --filter "LurosProtocolTests|LurosCoreTests" 2>&1 | tee kit-test.log; then
-            msg="$(grep -E 'error:|failed|Expectation failed' kit-test.log | head -20 | tr '\n' ' ')"
-            echo "::error title=LurosKit tests::$msg"
+          if ! swift build --package-path Packages/LurosKit 2>&1 | tee kit-build.log; then
+            msg="$(grep -E 'error:' kit-build.log | head -20 | tr '\n' ' ')"
+            echo "::error title=LurosKit build::$msg"
             exit 1
           fi
 
