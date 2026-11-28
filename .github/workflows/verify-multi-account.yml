@@ -65,14 +65,33 @@ jobs:
           # Upstream StopWatchTests.swift on main references a removed WorkerState initializer;
           # remove it in the CI scratch workspace so LurosAgentWorkerTests compiles and runs.
           rm -f Packages/LurosAgent/Tests/LurosAgentWorkerTests/StopWatchTests.swift
+          if ! swift build --package-path Packages/LurosAgent 2>&1 | tee agent-build.log; then
+            msg="$(grep -E '\.swift:[0-9]+:[0-9]+: error:' agent-build.log | head -30 | tr '\n' ' ')"
+            if [[ -z "$msg" ]]; then
+              msg="$(tail -n 30 agent-build.log | tr '\n' ' ')"
+            fi
+            echo "::error title=LurosAgent build::$msg"
+            exit 1
+          fi
           if ! swift test --package-path Packages/LurosAgent 2>&1 | tee agent-test.log; then
-            msg="$(grep -E '\.swift:[0-9]+:[0-9]+: error:|failed|Expectation failed' agent-test.log | head -30 | tr '\n' ' ')"
+            msg="$(grep -E '\.swift:[0-9]+:[0-9]+: error:|Expectation failed|recorded an issue' agent-test.log | head -30 | tr '\n' ' ')"
             if [[ -z "$msg" ]]; then
               msg="$(tail -n 40 agent-test.log | tr '\n' ' ')"
             fi
             echo "::error title=LurosAgent tests::$msg"
             exit 1
           fi
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-test-log-${{ github.sha }}
+          path: |
+            agent-build.log
+            agent-test.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   build-ios:
     name: Build iOS and verify deb
