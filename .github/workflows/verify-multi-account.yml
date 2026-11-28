@@ -113,3 +113,16 @@ jobs:
             echo "::error title=make deb::$errs"
             exit 1
           fi
+
+      - name: Locate built deb
+        id: package
+        shell: bash
+        run: echo "path=$(make -s print-deb-path 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload roothide deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: luros-roothide-${{ github.sha }}
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+          retention-days: 30
