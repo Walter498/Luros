@@ -74,20 +74,7 @@ jobs:
             exit 1
           fi
           if ! swift test --package-path Packages/LurosAgent 2>&1 | tee agent-test.log; then
-            python3 - <<'PY'
-with open("agent-test.log", "r", encoding="utf-8", errors="replace") as f:
-    lines = [line.rstrip("\r\n") for line in f]
-hits = [
-    l for l in lines
-    if ("error:" in l or "Expectation failed" in l or "recorded an issue" in l or "failed" in l.lower())
-    and "SwiftCompile normal" not in l
-    and "Command SwiftCompile" not in l
-]
-emitted = hits[:25] if hits else lines[-20:]
-for idx, l in enumerate(emitted, 1):
-    clean = l.replace("%", "%25").replace("::", ": :")
-    print(f"::error title=LurosAgentTest[{idx}]::{clean[:240]}")
-PY
+            python3 -c 'import sys; lines=[l.rstrip("\r\n") for l in open("agent-test.log", encoding="utf-8", errors="replace")]; hits=[l for l in lines if ("error:" in l or "Expectation failed" in l or "recorded an issue" in l or "failed" in l.lower()) and "SwiftCompile normal" not in l and "Command SwiftCompile" not in l]; emitted=hits[:25] if hits else lines[-20:]; [print(f"::error title=LurosAgentTest[{i}]::" + l.replace("%","%25").replace("::",": :")[:240]) for i,l in enumerate(emitted,1)]'
             exit 1
           fi
 
