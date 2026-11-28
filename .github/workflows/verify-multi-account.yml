@@ -66,7 +66,10 @@ jobs:
           # remove it in the CI scratch workspace so LurosAgentWorkerTests compiles and runs.
           rm -f Packages/LurosAgent/Tests/LurosAgentWorkerTests/StopWatchTests.swift
           if ! swift test --package-path Packages/LurosAgent 2>&1 | tee agent-test.log; then
-            msg="$(grep -E 'error:|failed|Expectation failed' agent-test.log | head -30 | tr '\n' ' ')"
+            msg="$(grep -E '\.swift:[0-9]+:[0-9]+: error:|failed|Expectation failed' agent-test.log | head -30 | tr '\n' ' ')"
+            if [[ -z "$msg" ]]; then
+              msg="$(tail -n 40 agent-test.log | tr '\n' ' ')"
+            fi
             echo "::error title=LurosAgent tests::$msg"
             exit 1
           fi
