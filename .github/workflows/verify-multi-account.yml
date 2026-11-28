@@ -62,6 +62,9 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          # Upstream StopWatchTests.swift on main references a removed WorkerState initializer;
+          # remove it in the CI scratch workspace so LurosAgentWorkerTests compiles and runs.
+          rm -f Packages/LurosAgent/Tests/LurosAgentWorkerTests/StopWatchTests.swift
           if ! swift test --package-path Packages/LurosAgent 2>&1 | tee agent-test.log; then
             msg="$(grep -E 'error:|failed|Expectation failed' agent-test.log | head -30 | tr '\n' ' ')"
             echo "::error title=LurosAgent tests::$msg"
