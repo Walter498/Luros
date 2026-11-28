@@ -1,0 +1,112 @@
+name: Multi-Account & Antigravity CI
+
+on:
+  push:
+    branches: [ci/multi-account-antigravity]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Checks and SwiftPM Tests
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 27.1
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
+          xcodebuild -version
+          echo "iPhoneOS SDK $(xcrun --sdk iphoneos --show-sdk-version)"
+
+      - name: Install packaging dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          formulae=()
+          command -v dpkg-deb >/dev/null 2>&1 || formulae+=(dpkg)
+          command -v ldid >/dev/null 2>&1 || formulae+=(ldid)
+          if (( ${#formulae[@]} > 0 )); then
+            brew install "${formulae[@]}"
+          fi
+
+      - name: Run make check
+        shell: bash
+        run: |
+          set -uo pipefail
+          if ! make check 2>&1 | tee check.log; then
+            msg="$(tail -n 30 check.log | tr '\n' ' ' | sed 's/"/\"/g')"
+            echo "::error title=make check::$msg"
+            exit 1
+          fi
+
+      - name: Run LurosProtocol and LurosCore tests
+        shell: bash
+        run: |
+          set -uo pipefail
+          if ! swift test --package-path Packages/LurosKit --filter "LurosProtocolTests|LurosCoreTests" 2>&1 | tee kit-test.log; then
+            msg="$(grep -E 'error:|failed|Expectation failed' kit-test.log | head -20 | tr '\n' ' ')"
+            echo "::error title=LurosKit tests::$msg"
+            exit 1
+          fi
+
+      - name: Run LurosAgent tests
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          if ! swift test --package-path Packages/LurosAgent 2>&1 | tee agent-test.log; then
+            msg="$(grep -E 'error:|failed|Expectation failed' agent-test.log | head -30 | tr '\n' ' ')"
+            echo "::error title=LurosAgent tests::$msg"
+            exit 1
+          fi
+
+  build-ios:
+    name: Build iOS and verify deb
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 27.1
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
+          xcodebuild -version
+          echo "iPhoneOS SDK $(xcrun --sdk iphoneos --show-sdk-version)"
+
+      - name: Install packaging dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          formulae=()
+          command -v dpkg-deb >/dev/null 2>&1 || formulae+=(dpkg)
+          command -v ldid >/dev/null 2>&1 || formulae+=(ldid)
+          if (( ${#formulae[@]} > 0 )); then
+            brew install "${formulae[@]}"
+          fi
+
+      - name: Regenerate the system prompt
+        shell: bash
+        run: Packages/LurosAgent/Scripts/sync-prompts.sh
+
+      - name: Build and verify roothide deb
+        shell: bash
+        run: |
+          set -uo pipefail
+          DERIVED_DATA="$RUNNER_TEMP/luros-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if ! make deb FLAVOR=roothide CONFIGURATION=Release SKIP_HARNESS=1 DERIVED_DATA="$DERIVED_DATA" BUILD_NUMBER="$GITHUB_RUN_NUMBER" 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            errs="$(grep -E "error:" "$RUNNER_TEMP/build.log" | head -30 | tr '\n' ' ')"
+            echo "::error title=make deb::$errs"
+            exit 1
+          fi
